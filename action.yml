@@ -11,7 +11,7 @@ inputs:
     description: "start: the deployment id Prina passed to a build it started itself (workflow_dispatch input). finish: the id from the start step"
     default: ""
   status:
-    description: "finish: the job's status (use ${{ job.status }})"
+    description: "finish: the job status — pass job.status"
     default: success
   output:
     description: "finish, static sites: the folder the build wrote (e.g. dist)"
