@@ -1,0 +1,48 @@
+name: Prina site deploy
+description: Hand a site build to Prina Cloud. No secret is stored in the repository — the run proves who it is with GitHub's OIDC token.
+inputs:
+  phase:
+    description: "start (before the build: who am I, what do I build with) or finish (after: upload the output and report)"
+    required: true
+  api:
+    description: Prina Cloud address
+    default: https://cloud.prina.app
+  deployment:
+    description: "start: the deployment id Prina passed to a build it started itself (workflow_dispatch input). finish: the id from the start step"
+    default: ""
+  status:
+    description: "finish: the job's status (use ${{ job.status }})"
+    default: success
+  output:
+    description: "finish, static sites: the folder the build wrote (e.g. dist)"
+    default: dist
+  worker:
+    description: "finish, next sites: the folder with the bundled server code (its index.js is the entry)"
+    default: ""
+  log:
+    description: "finish: the build's log file — its end is sent when the build failed"
+    default: build.log
+outputs:
+  deployment:
+    description: The deployment id
+    value: ${{ steps.run.outputs.deployment }}
+  commit:
+    description: The commit to check out and build
+    value: ${{ steps.run.outputs.commit }}
+  kind:
+    description: static or next
+    value: ${{ steps.run.outputs.kind }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      run: node "${{ github.action_path }}/index.mjs"
+      env:
+        PRINA_PHASE: ${{ inputs.phase }}
+        PRINA_API: ${{ inputs.api }}
+        PRINA_DEPLOYMENT: ${{ inputs.deployment }}
+        PRINA_STATUS: ${{ inputs.status }}
+        PRINA_OUTPUT: ${{ inputs.output }}
+        PRINA_WORKER: ${{ inputs.worker }}
+        PRINA_LOG: ${{ inputs.log }}
