@@ -120,6 +120,8 @@ async function start() {
   output("kind", r.kind);
   for (const [k, v] of Object.entries(r.env ?? {})) exportEnv(k, String(v));
   exportEnv("PRINA_SITE_KIND", r.kind);
+  // the upload address is signed — keep it out of the run's log (the runner prints the job's environment)
+  console.log(`::add-mask::${r.upload.url}`);
   exportEnv("PRINA_UPLOAD_URL", r.upload.url);
   console.log(`Prina deployment ${r.deploymentId} — building ${r.commit.slice(0, 7)} as a ${r.kind} site`);
 }
