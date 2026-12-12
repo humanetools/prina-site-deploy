@@ -129,14 +129,25 @@ async function start() {
 async function finish() {
   const deploymentId = env.PRINA_DEPLOYMENT;
   if (!deploymentId) fail("finish needs the deployment id from the start step (input: deployment)");
-  const ok = env.PRINA_STATUS === "success";
+  let ok = env.PRINA_STATUS === "success";
   let logTail;
   if (!ok && env.PRINA_LOG && existsSync(env.PRINA_LOG)) logTail = readFileSync(env.PRINA_LOG, "utf8").slice(-8000);
+  let uploadError = null;
   if (ok) {
     const body = pack(env.PRINA_SITE_KIND, env.PRINA_OUTPUT || "dist", env.PRINA_WORKER);
-    const put = await fetch(env.PRINA_UPLOAD_URL, { method: "PUT", body });
-    if (!put.ok) fail(`The build output could not be uploaded (${put.status})`);
-    console.log(`Uploaded ${(body.length / 1024).toFixed(0)} KB`);
+    // the upload can fail on the network (storage unreachable from the runner) — retry a few times, and if it
+    // still fails, tell Prina the build failed so the deployment does not hang in "uploading"
+    for (let attempt = 1; attempt <= 4; attempt++) {
+      try {
+        const put = await fetch(env.PRINA_UPLOAD_URL, { method: "PUT", body });
+        if (put.ok) { uploadError = null; console.log(`Uploaded ${(body.length / 1024).toFixed(0)} KB`); break; }
+        uploadError = `the storage answered ${put.status}`;
+      } catch (err) {
+        uploadError = err?.cause?.code ?? err?.message ?? String(err);
+      }
+      if (attempt < 4) { console.log(`Upload failed (${uploadError}) — retrying`); await new Promise((r) => setTimeout(r, attempt * 5000)); }
+    }
+    if (uploadError) { ok = false; logTail = `The build succeeded but its output could not be uploaded to Prina: ${uploadError}. Retry the build (site_deploy).`; }
   }
   const r = await call(`/v1/cloud/sites/builds/${encodeURIComponent(deploymentId)}/finish`, { token: await identityToken(), ok, ...(logTail ? { logTail } : {}) });
   const d = r.deployment;
@@ -146,6 +157,7 @@ async function finish() {
   } else if (ok) {
     fail(`Prina did not accept the build: ${d.error?.message ?? d.status}`);
   }
+  if (uploadError) fail(`The build output could not be uploaded: ${uploadError}`);
 }
 
 if (env.PRINA_PHASE === "start") await start();
